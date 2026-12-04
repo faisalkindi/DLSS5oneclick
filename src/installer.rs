@@ -12,7 +12,7 @@
 //! 3. DLSS5-Feeder — jlrouzies-fr/DLSS5-Feeder latest release zip only
 //!    (`dlss5-feed.addon64` + `DLSS5_Feed.fx`; `feed-vk-layer.zip` is Vulkan-only, unused).
 //!    No local overwrite of Feeder binaries or shaders — official release assets only.
-//! 4. LumeniteFX — umar-afzaal/LumeniteFX branch `mainline` (no releases):
+//! 4. LumeniteFX — umar-afzaal/LumeniteFX, pinned commit (no releases):
 //!    Shaders/lumenite_*.fx, Shaders/include/*.fxh, Textures/lumenite_bluenoise256.png.
 //! 5. DLSS 5 add-on — RankFTW/rhi-repo releases: `renodx-dlss5-*` (renodx-dlss5.addon64),
 //!    `dlssnr-*` (nvngx_dlssnr.dll), `dlss-*` (nvngx_dlss.dll; not dlssg-/dlssd-).
@@ -36,8 +36,11 @@ pub const RESHADE_HOME: &str = "https://reshade.me";
 pub const RESHADE_SHADERS_RAW: &str =
     "https://raw.githubusercontent.com/crosire/reshade-shaders/slim/Shaders/";
 pub const FEEDER_REPO: &str = "jlrouzies-fr/DLSS5-Feeder";
+/// Pinned to the last commit before upstream renamed `lumenite_*.fx` to
+/// `lumenitefx_*.fx` (33de1661, 2026-12-04), which broke every Feeder install
+/// (#164). The preset, status check, TRAA patch and Remove all use these names.
 pub const LUMENITE_ZIP: &str =
-    "https://codeload.github.com/umar-afzaal/LumeniteFX/zip/refs/heads/mainline";
+    "https://codeload.github.com/umar-afzaal/LumeniteFX/zip/a6d42fc9851b55fcb134ab8bb1199122fafbda13";
 
 /// Official dgVoodoo 2.87.5 release zip (not bundled — downloaded into the game
 /// folder at Install time). License allows shipping individual DLLs with a
