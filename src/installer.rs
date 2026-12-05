@@ -682,7 +682,8 @@ fn manifest_repo(manifest: &str) -> Option<String> {
 /// zip would have handed the unlock build to everyone, against the author's
 /// own "choose the standard ZIP unless you need the optional RTX 40 MFG
 /// unlock". The variant is chosen by the MFG tick; a release with only one zip
-/// still gets that one.
+/// still gets that one. ShyVortex's v0.10.5 added an SR/RR add-on zip that is
+/// listed before the package and is not a package by itself: never picked.
 fn pick_opti_zip(releases: &[Value], want_mfg: bool) -> Option<String> {
     releases
         .iter()
@@ -695,7 +696,7 @@ fn pick_opti_zip(releases: &[Value], want_mfg: bool) -> Option<String> {
                 .filter_map(|a| {
                     let url = a.get("browser_download_url")?.as_str()?;
                     let name = a.get("name")?.as_str()?.to_ascii_lowercase();
-                    (name.ends_with(".zip") && !name.contains("sha256"))
+                    (name.ends_with(".zip") && !name.contains("sha256") && !name.contains("addon"))
                         .then(|| (name, url.to_owned()))
                 })
                 .collect();
@@ -806,12 +807,12 @@ fn step_opti(
         if amdnr() {
             return net::github_asset_url_html(client, repo, tag, AMDNR_ASSET);
         }
-        let specific = if want_mfg {
-            r#"[^"]+-mfg\.zip"#
-        } else {
-            r#"[^"]+\d\.zip"#
-        };
-        net::github_asset_url_html(client, repo, tag, specific)
+        // The version-digit name comes before "any zip", so an add-on zip
+        // listed first is not taken when there is no "-mfg" variant.
+        let plain = r#"[^"]+\d\.zip"#;
+        let first = if want_mfg { r#"[^"]+-mfg\.zip"# } else { plain };
+        net::github_asset_url_html(client, repo, tag, first)
+            .or_else(|_| net::github_asset_url_html(client, repo, tag, plain))
             .or_else(|_| net::github_asset_url_html(client, repo, tag, r#"[^"]+\.zip"#))
     };
     let asset: String = match latest.clone() {
@@ -4788,6 +4789,18 @@ mod tests {
             Some("https://x/std.zip")
         );
         assert_eq!(pick_opti_zip(r, true).as_deref(), Some("https://x/mfg.zip"));
+    }
+
+    #[test]
+    fn opti_addon_zip_is_never_the_package() {
+        let releases = json!([{"prerelease": false, "assets": [
+            {"name": "OptiScaler-NR-v0.10.5-SR-RR-Addon.zip", "browser_download_url": "https://x/addon.zip"},
+            {"name": "OptiScaler-NR-v0.10.5.zip", "browser_download_url": "https://x/main.zip"}
+        ]}]);
+        let r = releases.as_array().unwrap();
+        for mfg in [false, true] {
+            assert_eq!(pick_opti_zip(r, mfg).as_deref(), Some("https://x/main.zip"));
+        }
     }
 
     /// RTX Encore is one DLL under the first free name its notes list, so a
