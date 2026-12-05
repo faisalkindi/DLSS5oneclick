@@ -965,6 +965,15 @@ pub fn known_anticheat_exe(exe: &Path) -> Option<&'static str> {
     }
 }
 
+/// Where OptiScaler's RTX 20/30 unlocker and its SR/RR add-on live. The add-on
+/// carries NVIDIA's DLSS DLLs, which are not the game's.
+const UNLOCKER_DIR: &str = "dlssg_sm86";
+
+fn is_unlocker_dir(p: &Path) -> bool {
+    p.file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case(UNLOCKER_DIR))
+}
+
 /// True if the game ships its own DLSS.
 ///
 /// Signals, any one is enough: an `nvngx_dlss.dll` under the exe's folder (depth <= 4)
@@ -995,7 +1004,12 @@ pub fn game_ships_dlss(game_dir: &Path) -> bool {
                 {
                     return true;
                 }
-            } else if depth > 0 && p.is_dir() && !huge_dir(&p) && walk(&p, depth - 1) {
+            } else if depth > 0
+                && p.is_dir()
+                && !is_unlocker_dir(&p)
+                && !huge_dir(&p)
+                && walk(&p, depth - 1)
+            {
                 return true;
             }
         }
@@ -1115,6 +1129,7 @@ pub fn rt_likely(game_dir: &Path) -> bool {
             if depth > 0
                 && p.is_dir()
                 && !n.starts_with('.')
+                && n != UNLOCKER_DIR
                 && !huge_dir(&p)
                 && walk_names(&p, depth - 1)
             {
@@ -2863,6 +2878,17 @@ mod tests {
         fs::create_dir_all(&plugin).unwrap();
         fs::write(plugin.join(DLSS_DLL), b"x").unwrap();
         assert_eq!(inspect(&exe).unwrap().mode, Mode::Native);
+    }
+
+    #[test]
+    fn the_sr_rr_addon_dlls_are_not_the_games_dlss() {
+        let t = tempfile::tempdir().unwrap();
+        let rr = t.path().join("OptiScaler/dlssg_sm86/dlssg_sm86/rr");
+        fs::create_dir_all(&rr).unwrap();
+        fs::write(rr.join("nvngx_dlssd.dll"), b"x").unwrap();
+        fs::write(rr.join(DLSS_DLL), b"x").unwrap();
+        assert!(!game_ships_dlss(t.path()));
+        assert!(!rt_likely(t.path()));
     }
 
     #[test]

@@ -780,9 +780,32 @@ fn step_opti(
             (Some(a), Some(b)) if &a == b => {
                 // Current, but the ticks may have changed since — apply them.
                 patch_opti_ini(st, d)?;
-                return Ok(vec![format!(
+                let mut done = vec![format!(
                     "OptiScaler already current ({a}), settings applied"
-                )]);
+                )];
+                // An install from before the tool fetched the SR/RR add-on has
+                // the current tag but not those files.
+                if ampere_mfg() && repo == OPTI_UNLOCKED_REPO && !manifest.contains(OPTI_ADDON_MARK)
+                {
+                    match fetch_opti_addon(client, repo, b, work, progress) {
+                        Ok(Some(zip)) => {
+                            let mut lines: Vec<String> =
+                                manifest.lines().map(str::to_owned).collect();
+                            for f in extract_opti_addon(&zip, d)? {
+                                if !lines.iter().any(|l| l.eq_ignore_ascii_case(&f)) {
+                                    lines.push(f);
+                                }
+                            }
+                            fs::write(d.join(game::OPTI_MANIFEST), lines.join("\n"))?;
+                            done.push("DLSS SR/RR add-on added".to_owned());
+                        }
+                        Ok(None) => {}
+                        Err(e) => done.push(format!(
+                            "DLSS SR/RR add-on not added ({e:#}); press Install again to retry"
+                        )),
+                    }
+                }
+                return Ok(done);
             }
             (Some(a), Some(b)) => progress(0, &format!("OptiScaler {a} is out, {b} available")),
             (Some(_), None) => {
@@ -873,6 +896,29 @@ fn step_opti(
         None
     };
 
+    // ShyVortex's SR/RR add-on, from the same release as the package. Optional:
+    // a failed download leaves SR/RR locked and the install goes ahead.
+    let mut addon_note = None;
+    let addon_zip = if ampere_mfg() && repo == OPTI_UNLOCKED_REPO {
+        let tag = asset
+            .split("/releases/download/")
+            .nth(1)
+            .and_then(|r| r.split_once('/'))
+            .map(|(t, _)| t);
+        match tag.map(|t| fetch_opti_addon(client, repo, t, work, progress)) {
+            Some(Ok(zip)) => zip,
+            Some(Err(e)) => {
+                addon_note = Some(format!(
+                    "DLSS SR/RR add-on not added ({e:#}); press Install again to retry"
+                ));
+                None
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+
     // What the previous install of this tool put there, so files the new
     // package no longer ships can be taken away again. A leftover
     // nvngx.dll_dlssnr.dll is the one that matters: Dagherbou's build reaches
@@ -958,6 +1004,13 @@ fn step_opti(
             installed.push(name.to_owned());
         }
     }
+    if let Some(path) = &addon_zip {
+        for f in extract_opti_addon(path, d)? {
+            if !installed.iter().any(|i| i.eq_ignore_ascii_case(&f)) {
+                installed.push(f);
+            }
+        }
+    }
     // OptiScaler ships DLSS Neural Rendering off, and its overlay toggle lives
     // only in memory unless the user finds the Save button -- so the whole
     // point of this install had to be switched back on at every launch.
@@ -995,7 +1048,58 @@ fn step_opti(
             progress(0, &format!("removed {rel}, which this build does not use"));
         }
     }
+    installed.extend(addon_note);
     Ok(installed)
+}
+
+/// ShyVortex's optional zip (v0.10.5 on) with NVIDIA's DLSS / DLSS-D and INT8
+/// kernels for RTX 20/30; the overlay's SR / RR acceleration stays locked
+/// without it, and stays Off until picked there.
+const OPTI_ADDON_ASSET: &str = r#"[^"]+-SR-RR-Addon\.zip"#;
+/// A file only the add-on ships: its presence in the manifest means it is in.
+const OPTI_ADDON_MARK: &str = "OptiScaler/dlssg_sm86/SR-RR-ADDON.txt";
+
+/// Download that release's add-on. `None` when the release has none.
+fn fetch_opti_addon(
+    client: &Client,
+    repo: &str,
+    tag: &str,
+    work: &Path,
+    progress: Progress,
+) -> Result<Option<PathBuf>> {
+    let Ok(url) = net::github_asset_url_html(client, repo, tag, OPTI_ADDON_ASSET) else {
+        return Ok(None);
+    };
+    let path = work.join("optiscaler-srrr-addon.zip");
+    net::download(client, &url, &path, "DLSS SR/RR add-on", progress)?;
+    verify_release_digest(client, repo, &url, &path)?;
+    Ok(Some(path))
+}
+
+/// Extract the add-on over the package, keeping its folders and licence texts.
+fn extract_opti_addon(zip_path: &Path, d: &Path) -> Result<Vec<String>> {
+    let mut zip = zip::ZipArchive::new(fs::File::open(zip_path)?)
+        .context("the DLSS SR/RR add-on download is not a valid zip")?;
+    let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+    let mut out = Vec::new();
+    for member in names {
+        let rel = member.replace('\\', "/");
+        let parts: Vec<&str> = rel
+            .split('/')
+            .filter(|p| !p.is_empty() && *p != "." && *p != "..")
+            .collect();
+        if rel.ends_with('/') || parts.is_empty() {
+            continue;
+        }
+        let out_rel = parts.join("/");
+        net::extract_member(
+            &mut zip,
+            &member,
+            &d.join(out_rel.replace('/', std::path::MAIN_SEPARATOR_STR)),
+        )?;
+        out.push(out_rel);
+    }
+    Ok(out)
 }
 
 /// Check a downloaded release zip against the SHA-256 GitHub records for the

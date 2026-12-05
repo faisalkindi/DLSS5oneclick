@@ -4037,7 +4037,7 @@ impl eframe::App for App {
                         if self.ampere_mfg {
                             ui.label(
                                 RichText::new(
-                                    "Installs ShyVortex's OptiScaler build (wilsjo2's pre-SR fork plus sdli1995's Turing/Ampere unlock and the Streamline runtime) in place of the build above. One report of it failing on Forza Horizon 6 on RTX 20.",
+                                    "Installs ShyVortex's OptiScaler build (wilsjo2's pre-SR fork plus sdli1995's Turing/Ampere unlock and the Streamline runtime) in place of the build above, plus its DLSS SR/RR add-on (about 112 MB to download; off until picked in the overlay). One report of it failing on Forza Horizon 6 on RTX 20.",
                                 )
                                 .font(t::plex(11.0))
                                 .color(t::TEXT_DIM),
