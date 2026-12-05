@@ -879,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "dlss5oneclick"
-version = "0.14.39"
+version = "0.14.40"
 dependencies = [
  "anyhow",
  "eframe",
