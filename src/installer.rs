@@ -2445,7 +2445,34 @@ pub fn resolve_reshade_setup_or_cached(client: &Client) -> Result<(String, Strin
     }
 }
 
+/// Which ReShade to install: a version number, `latest`, or unset for the
+/// pinned one. Set by `--reshade=` and by the Setup page's tick (#169).
+pub const RESHADE_ENV: &str = "DLSS5ONECLICK_RESHADE";
+
+/// The ReShade installed when nothing else is asked for. 6.9.x stopped loading
+/// add-ons for some users (#169: stuck loading one module, fixed by putting
+/// 6.8.0's dll back), so new installs stay on the build that worked until that
+/// is understood.
+const RESHADE_PINNED: &str = "6.8.0";
+
+/// `None` = whatever reshade.me offers now; `Some(version)` = that installer.
+fn reshade_choice(v: Option<&str>) -> Option<String> {
+    let v = v.map(str::trim).unwrap_or("");
+    if v.eq_ignore_ascii_case("latest") || v.eq_ignore_ascii_case("newest") {
+        return None;
+    }
+    // The value ends up in a download URL: digits and dots only.
+    let ok = !v.is_empty()
+        && v.split('.')
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    Some(if ok { v } else { RESHADE_PINNED }.to_owned())
+}
+
 pub fn resolve_reshade_setup(client: &Client) -> Result<(String, String)> {
+    if let Some(v) = reshade_choice(std::env::var(RESHADE_ENV).ok().as_deref()) {
+        let url = reshade_setup_url(&v);
+        return Ok((v, url));
+    }
     let html = net::get_text(client, RESHADE_HOME)?;
     let re = Regex::new(r"/downloads/ReShade_Setup_([\d.]+)_Addon\.exe").unwrap();
     let m = re
@@ -4834,6 +4861,17 @@ pub fn uninstall_all(exe: &Path) -> Result<(Vec<String>, Option<String>)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reshade_choice_pins_unless_asked() {
+        assert_eq!(reshade_choice(None).as_deref(), Some("6.8.0"));
+        assert_eq!(reshade_choice(Some("")).as_deref(), Some("6.8.0"));
+        assert_eq!(reshade_choice(Some("latest")), None);
+        assert_eq!(reshade_choice(Some("Newest")), None);
+        assert_eq!(reshade_choice(Some("6.9.1")).as_deref(), Some("6.9.1"));
+        assert_eq!(reshade_choice(Some("6.9/../x")).as_deref(), Some("6.8.0"));
+        assert_eq!(reshade_choice(Some("6..1")).as_deref(), Some("6.8.0"));
+    }
+
     use super::*;
     use crate::game::testutil::*;
     use serde_json::json;

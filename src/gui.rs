@@ -753,6 +753,11 @@ impl App {
         if switch_engine && st.as_ref().is_some_and(|g| g.renodx_mod.is_some()) {
             with_renodx = true;
         }
+        if self.settings.reshade_newest {
+            std::env::set_var(installer::RESHADE_ENV, "latest");
+        } else {
+            std::env::remove_var(installer::RESHADE_ENV);
+        }
         if self.settings.renodx_stable_only {
             std::env::set_var(installer::RENODX_STABLE_ENV, "1");
         } else {
@@ -3592,6 +3597,23 @@ impl eframe::App for App {
                             }
                         }
                     });
+                }
+                if self.advanced && self.engine == Engine::ReShade {
+                    // 6.9.x stopped loading add-ons for some users; installs stay
+                    // on 6.8.0 unless this is ticked (#169). Saved: all games.
+                    let mut newest = self.settings.reshade_newest;
+                    let cb = egui::Checkbox::new(
+                        &mut newest,
+                        RichText::new(
+                            "ReShade: install the newest build from reshade.me instead of 6.8.0 \u{2014} 6.9 and later stopped loading the add-ons for some people",
+                        )
+                        .font(t::plex(11.5))
+                        .color(t::TEXT_SOFT),
+                    );
+                    if ui.add_enabled(!self.running, cb).changed() {
+                        self.settings.reshade_newest = newest;
+                        let _ = self.settings.save();
+                    }
                 }
                 if self.advanced
                     && self.engine == Engine::ReShade

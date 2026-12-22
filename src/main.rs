@@ -25,7 +25,7 @@ mod update;
 use std::io::Write;
 use std::path::PathBuf;
 
-/// `dlss5oneclick <GAME.exe | game folder> [--remove | --remove-all | --check | --diagnose | --report | --engine=opti|aio|mfg|mfgaddon | --renodx | --upstream | --imports | --ignore-anticheat | --mode=feeder|native | --api=dx11|dx12 | --addon=latest|rc|stable|4.55|<tag> | --rtxmfg | --ampere-mfg | --opti-tag=<tag>] | --update` runs headless; no args opens the GUI.
+/// `dlss5oneclick <GAME.exe | game folder> [--remove | --remove-all | --check | --diagnose | --report | --engine=opti|aio|mfg|mfgaddon | --renodx | --upstream | --imports | --ignore-anticheat | --mode=feeder|native | --api=dx11|dx12 | --addon=latest|rc|stable|4.55|<tag> | --rtxmfg | --ampere-mfg | --opti-tag=<tag> | --reshade=latest|<version>] | --update` runs headless; no args opens the GUI.
 /// Read by the NVIDIA and AMD drivers from this exe's export table to choose
 /// the discrete GPU for the whole process. Exported by the linker flags in
 /// build.rs; the values themselves are what the drivers read (#32).
@@ -146,6 +146,9 @@ error: {e:#}"
                 std::process::exit(1);
             }
         }
+    }
+    if let Some(v) = args.iter().find_map(|a| a.strip_prefix("--reshade=")) {
+        std::env::set_var(installer::RESHADE_ENV, v);
     }
     if let Some(t) = args.iter().find_map(|a| a.strip_prefix("--opti-tag=")) {
         std::env::set_var(installer::OPTI_TAG_ENV, t);

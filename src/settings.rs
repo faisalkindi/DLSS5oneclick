@@ -34,6 +34,10 @@ pub struct Settings {
     /// Games page order: newest install first. Off = alphabetical.
     #[serde(default)]
     pub sort_newest: bool,
+    /// Install the newest ReShade from reshade.me instead of the pinned 6.8.0.
+    /// Off by default: 6.9.x stopped loading add-ons for some users (#169).
+    #[serde(default)]
+    pub reshade_newest: bool,
     /// The API and DLSS-path dropdowns on the Setup page, per game (the exe's
     /// path, lower-cased), so a forced choice survives closing the app (#137).
     #[serde(default)]
@@ -133,6 +137,7 @@ impl Default for Settings {
             advanced_open: false,
             renodx_stable_only: false,
             sort_newest: false,
+            reshade_newest: false,
             game_overrides: Default::default(),
         }
     }
@@ -176,6 +181,7 @@ impl Settings {
             advanced_open: false,
             renodx_stable_only: false,
             sort_newest: false,
+            reshade_newest: false,
             game_overrides: Default::default(),
         }
     }
@@ -184,10 +190,11 @@ impl Settings {
     pub fn reset_to_feeder_defaults(&mut self) {
         // Only the Feeder values: whether advanced options are shown is a
         // window preference, not a Feeder default.
-        let (advanced_open, renodx_stable_only, sort_newest) = (
+        let (advanced_open, renodx_stable_only, sort_newest, reshade_newest) = (
             self.advanced_open,
             self.renodx_stable_only,
             self.sort_newest,
+            self.reshade_newest,
         );
         let game_overrides = std::mem::take(&mut self.game_overrides);
         *self = Self::feeder_stock();
@@ -195,6 +202,7 @@ impl Settings {
         self.advanced_open = advanced_open;
         self.renodx_stable_only = renodx_stable_only;
         self.sort_newest = sort_newest;
+        self.reshade_newest = reshade_newest;
     }
 
     pub fn path() -> PathBuf {
