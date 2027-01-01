@@ -549,6 +549,19 @@ pub fn file_name(member: &str) -> &str {
 #[cfg(test)]
 mod tests {
 
+    /// The pre-SR fork lists display-filter-*.zip before the package; the
+    /// OptiScaler-named pattern the installer tries first skips it (#170).
+    #[test]
+    fn optiscaler_pattern_skips_display_filter_zip() {
+        let html = r#"<a href="/w/f/releases/download/v0.10.3.3/display-filter-v0.10.3.3.zip">
+<a href="/w/f/releases/download/v0.10.3.3/OptiScaler-NR-v0.10.3.3-rtx40-mfg.zip">
+<a href="/w/f/releases/download/v0.10.3.3/OptiScaler-NR-v0.10.3.3.zip">"#;
+        let url =
+            super::asset_url_from_html(html, "w/f", "v0.10.3.3", r#"(?i:optiscaler)[^"]*\d\.zip"#)
+                .unwrap();
+        assert!(url.ends_with("/OptiScaler-NR-v0.10.3.3.zip"), "{url}");
+    }
+
     /// A renamed repo answers on its old name but links its new one (#138).
     #[test]
     fn asset_url_follows_a_renamed_repo() {

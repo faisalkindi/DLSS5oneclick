@@ -696,8 +696,11 @@ fn pick_opti_zip(releases: &[Value], want_mfg: bool) -> Option<String> {
                 .filter_map(|a| {
                     let url = a.get("browser_download_url")?.as_str()?;
                     let name = a.get("name")?.as_str()?.to_ascii_lowercase();
-                    (name.ends_with(".zip") && !name.contains("sha256") && !name.contains("addon"))
-                        .then(|| (name, url.to_owned()))
+                    (name.ends_with(".zip")
+                        && !name.contains("sha256")
+                        && !name.contains("addon")
+                        && !name.contains("display-filter"))
+                    .then(|| (name, url.to_owned()))
                 })
                 .collect();
             if zips.is_empty() {
@@ -831,10 +834,18 @@ fn step_opti(
             return net::github_asset_url_html(client, repo, tag, AMDNR_ASSET);
         }
         // The version-digit name comes before "any zip", so an add-on zip
-        // listed first is not taken when there is no "-mfg" variant.
+        // listed first is not taken when there is no "-mfg" variant. Names
+        // starting "OptiScaler" come first: the pre-SR fork lists a
+        // display-filter zip ahead of the package since v0.10.1 (#170).
+        let opti_plain = r#"(?i:optiscaler)[^"]*\d\.zip"#;
+        let opti_first = if want_mfg {
+            r#"(?i:optiscaler)[^"]*-mfg\.zip"#
+        } else {
+            opti_plain
+        };
         let plain = r#"[^"]+\d\.zip"#;
-        let first = if want_mfg { r#"[^"]+-mfg\.zip"# } else { plain };
-        net::github_asset_url_html(client, repo, tag, first)
+        net::github_asset_url_html(client, repo, tag, opti_first)
+            .or_else(|_| net::github_asset_url_html(client, repo, tag, opti_plain))
             .or_else(|_| net::github_asset_url_html(client, repo, tag, plain))
             .or_else(|_| net::github_asset_url_html(client, repo, tag, r#"[^"]+\.zip"#))
     };
@@ -4925,6 +4936,23 @@ mod tests {
                 {"name": "OptiScaler-NR-v0.8.3.zip.sha256", "browser_download_url": "https://x/std.sha"}
             ]}
         ]);
+        let r = releases.as_array().unwrap();
+        assert_eq!(
+            pick_opti_zip(r, false).as_deref(),
+            Some("https://x/std.zip")
+        );
+        assert_eq!(pick_opti_zip(r, true).as_deref(), Some("https://x/mfg.zip"));
+    }
+
+    /// The pre-SR fork's v0.10.1+ lists a display-filter zip first (#170).
+    #[test]
+    fn opti_display_filter_zip_is_never_the_package() {
+        let releases = json!([{"prerelease": false, "assets": [
+            {"name": "display-filter-v0.10.3.3.zip", "browser_download_url": "https://x/df.zip"},
+            {"name": "OptiScaler-NR-v0.10.3.3-rtx40-mfg.zip", "browser_download_url": "https://x/mfg.zip"},
+            {"name": "OptiScaler-NR-v0.10.3.3-SHA256SUMS.txt", "browser_download_url": "https://x/sums.txt"},
+            {"name": "OptiScaler-NR-v0.10.3.3.zip", "browser_download_url": "https://x/std.zip"}
+        ]}]);
         let r = releases.as_array().unwrap();
         assert_eq!(
             pick_opti_zip(r, false).as_deref(),
